@@ -2,6 +2,8 @@
 
 use nucleo::backup::{self, ArquivoBackup};
 use nucleo::estoque::{self, Lancamento, Movimentacao};
+use nucleo::nuvem::historico::Situacao;
+use nucleo::nuvem::{self, ConfigPublica, DadosConfig};
 use nucleo::produtos::{self, DadosProduto, Produto};
 use nucleo::rusqlite::Connection;
 use nucleo::{Erro, Resultado};
@@ -9,11 +11,12 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::Estado;
+use crate::nuvem as envio;
 
 /// Quantos backups locais manter na pasta.
-const BACKUPS_LOCAIS: usize = 30;
+pub const BACKUPS_LOCAIS: usize = 30;
 
-fn com_banco<T>(estado: &Estado, f: impl FnOnce(&Connection) -> Resultado<T>) -> Resultado<T> {
+pub fn com_banco<T>(estado: &Estado, f: impl FnOnce(&Connection) -> Resultado<T>) -> Resultado<T> {
     let conn = estado
         .conn
         .lock()
@@ -76,4 +79,31 @@ pub fn backup_criar_local(estado: State<Estado>) -> Resultado<String> {
 #[tauri::command]
 pub fn backup_listar_locais(estado: State<Estado>) -> Resultado<Vec<ArquivoBackup>> {
     backup::listar_locais(&estado.pasta_dados.join("backups"))
+}
+
+#[tauri::command]
+pub fn nuvem_situacao(estado: State<Estado>) -> Resultado<Situacao> {
+    envio::situacao(&estado)
+}
+
+#[tauri::command]
+pub fn nuvem_config(estado: State<Estado>) -> Resultado<Option<ConfigPublica>> {
+    nuvem::config_publica(&estado.pasta_dados)
+}
+
+#[tauri::command]
+pub fn nuvem_salvar_config(estado: State<Estado>, dados: DadosConfig) -> Resultado<ConfigPublica> {
+    nuvem::salvar_config(&estado.pasta_dados, dados)
+}
+
+#[tauri::command]
+pub fn nuvem_remover_config(app: AppHandle, estado: State<Estado>) -> Resultado<()> {
+    nuvem::remover_config(&estado.pasta_dados)?;
+    let _ = tauri::Emitter::emit(&app, envio::EVENTO, ());
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn nuvem_enviar_agora(app: AppHandle) -> Resultado<()> {
+    envio::enviar_agora(&app)
 }

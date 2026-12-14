@@ -8,4 +8,11 @@ description = "Regras de negócio e banco de dados (SQLite), sem dependência do
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde_json = "1"
+# Envio do backup para o Cloudflare R2 (API S3): HTTP enxuto + assinatura SigV4 própria.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+hmac = "0.13"
+sha2 = "0.11"
+hex = "0.4"
+flate2 = "1"

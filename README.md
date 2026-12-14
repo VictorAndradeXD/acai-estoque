@@ -28,14 +28,16 @@ em qualquer máquina, sem interface gráfica.
 
 ## Desenvolvimento (Linux)
 
-Pré-requisitos: Rust, Node (versão fixada em `mise.toml`) e as bibliotecas do WebKitGTK.
-No Arch/Omarchy:
+Rust, Node e cargo-xwin vêm do `mise.toml` (só valem dentro do projeto). Pacotes do sistema,
+no Arch/Omarchy:
 
 ```sh
-sudo pacman -S --needed webkit2gtk-4.1 libappindicator-gtk3 librsvg base-devel
+sudo pacman -S --needed webkit2gtk-4.1   # para rodar o app no Linux
+yay -S nsis                              # para montar o instalador do Windows
 ```
 
 ```sh
+mise install
 npm install
 npm run tauri dev           # app com recarga automática
 npm run check               # checagem de tipos da interface
@@ -46,21 +48,62 @@ Os dados de desenvolvimento ficam em `~/.local/share/dev.victorandrade.acaiestoq
 
 ## Instalador do Windows
 
-O instalador (`.exe`, NSIS) é gerado pelo GitHub Actions num runner Windows:
+Gerado aqui mesmo no Linux, sem Windows:
 
-- **Sob demanda:** aba Actions → CI → *Run workflow*. O `.exe` sai nos artefatos da execução.
-- **Versão:** atualize `version` em `package.json`, `src-tauri/Cargo.toml` e
-  `src-tauri/tauri.conf.json`, depois `git tag v0.2.0 && git push --tags`. O `.exe` vai para um Release.
+```sh
+npm run instalador
+```
+
+Sai em `instaladores/AcaiEstoque-<versão>-instalador.exe`.
+
+O pacote `nsis` do AUR é compilado só para 64 bits e não traz os stubs `x86-unicode` que o
+instalador do Tauri usa. Copie-os uma vez do zip oficial da **mesma versão** do `makensis -VERSION`
+(refaça se o `nsis` for atualizado):
+
+```sh
+v=$(makensis -VERSION | tr -d v)
+curl -L -o /tmp/nsis.zip "https://downloads.sourceforge.net/project/nsis/NSIS%203/$v/nsis-$v.zip"
+unzip -q -o /tmp/nsis.zip -d /tmp
+sudo cp -r /tmp/nsis-$v/Stubs/*-x86-unicode /usr/share/nsis/Stubs/
+sudo cp -r /tmp/nsis-$v/Plugins/x86-unicode /usr/share/nsis/Plugins/
+``` O cargo-xwin baixa as bibliotecas da
+Microsoft na primeira vez.
+
+**Instalar:** dois cliques no `.exe`. Não pede senha de administrador (instala para o usuário).
+Na primeira vez o Windows pode mostrar "O Windows protegeu o computador", porque o executável não
+tem assinatura paga: clique em *Mais informações → Executar assim mesmo*.
+
+**Atualizar:**
+1. Suba a versão: `npm version 0.2.0 --no-git-tag-version` (o `package.json` é a única fonte da versão).
+2. `npm run instalador`.
+3. Rode o instalador novo na máquina da loja, por cima do antigo. Se o app estiver aberto, o
+   instalador pede para fechá-lo.
+
+Os dados não são tocados pela atualização. Na primeira abertura depois dela, se houver mudança no
+banco, o app guarda uma cópia em `backups\` antes de migrar.
 
 No Windows, os dados ficam em `%APPDATA%\dev.victorandrade.acaiestoque\`
 (`acai.db` e a pasta `backups\`).
 
 ## Backup
 
-- **Local (pronto):** `VACUUM INTO` gera uma cópia consistente com o app aberto; a cópia passa por
-  `PRAGMA integrity_check` antes de ganhar o nome final. Mantém as 30 mais recentes.
-- **Nuvem (próximo):** envio das cópias para o Cloudflare R2 (API S3), com fila para quando a
-  internet cair e aviso na tela se o último envio tiver mais de 24 h.
+- **Local:** `VACUUM INTO` gera uma cópia consistente com o app aberto; a cópia passa por
+  `PRAGMA integrity_check` antes de ganhar o nome final. Mantém as 30 mais recentes em `backups\`.
+  Também é feita uma cópia automática antes de cada migração do banco (atualização do app).
+- **Nuvem (Cloudflare R2):** configurado na tela Backup (ID da conta, bucket e as chaves de um
+  token R2 com *Object Read & Write* só nesse bucket). Com o app aberto:
+  - envia uma cópia compactada (`backups/acai-<data>.db.gz`) a cada **4 horas**;
+  - se falhar (sem internet, credencial errada), tenta de novo **1 hora** depois, até conseguir;
+  - o menu lateral mostra o estado e a contagem regressiva para a próxima tentativa;
+  - a agenda vem do histórico no banco (`envios_nuvem`), então sobrevive a reinícios.
+
+  As credenciais ficam em `nuvem.json` na pasta de dados, fora do banco, para não irem parar dentro
+  dos próprios backups. A retenção das cópias antigas se configura no bucket (regra de ciclo de vida
+  do R2, por exemplo apagar após 90 dias). O envio usa a API S3 com assinatura SigV4 própria
+  (`nucleo/src/nuvem/assinatura.rs`, testada contra o exemplo oficial da AWS).
+
+  Teste contra um S3 real (ex.: MinIO local):
+  `ACAI_S3_ENDPOINT=... ACAI_S3_BUCKET=... ACAI_S3_CHAVE=... ACAI_S3_SEGREDO=... cargo test -p nucleo -- --ignored`
 
 ## Roteiro
 
@@ -69,7 +112,7 @@ No Windows, os dados ficam em `%APPDATA%\dev.victorandrade.acaiestoque\`
 - [x] Backup local verificado
 - [ ] Caixa: abertura, vendas com várias formas de pagamento, fechamento
 - [ ] Relatórios: vendas por período, mais vendidos, estoque baixo
-- [ ] Backup automático no Cloudflare R2 + restauração
-- [ ] Atualização automática (`tauri-plugin-updater`)
+- [x] Backup automático no Cloudflare R2, com nova tentativa a cada 1 h quando falha
+- [ ] Restauração de backup pela tela
 - [ ] Leitura da balança pela serial (se o modelo tiver saída)
 - [ ] NFC-e via API externa (se a loja for obrigada)

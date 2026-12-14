@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, type AppInfo } from "./lib/api";
+  import IndicadorNuvem from "./lib/IndicadorNuvem.svelte";
+  import { nuvem } from "./lib/nuvem.svelte";
   import Backup from "./lib/paginas/Backup.svelte";
   import EmBreve from "./lib/paginas/EmBreve.svelte";
   import Estoque from "./lib/paginas/Estoque.svelte";
@@ -20,6 +22,7 @@
   let info = $state<AppInfo | null>(null);
 
   onMount(async () => {
+    nuvem.iniciar();
     try {
       info = await api.appInfo();
     } catch {
@@ -37,6 +40,7 @@
       </button>
     {/each}
     <div class="espaco"></div>
+    <IndicadorNuvem onclick={() => (pagina = "backup")} />
     {#if info}
       <div class="versao">v{info.versao}</div>
     {/if}

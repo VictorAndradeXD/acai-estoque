@@ -6,8 +6,10 @@
 pub mod backup;
 pub mod banco;
 pub mod erro;
+pub mod nuvem;
 pub mod estoque;
 pub mod produtos;
 
 pub use erro::{Erro, Resultado};
+pub use chrono;
 pub use rusqlite;

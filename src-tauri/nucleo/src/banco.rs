@@ -2,16 +2,37 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
-use crate::{Erro, Resultado};
+use crate::{Erro, Resultado, backup};
 
 /// Migrações em ordem. A posição + 1 é a versão gravada em `PRAGMA user_version`.
 /// Nunca altere uma migração já publicada: crie uma nova no fim da lista.
-const MIGRACOES: &[&str] = &[include_str!("../migracoes/001_inicial.sql")];
+const MIGRACOES: &[&str] = &[
+    include_str!("../migracoes/001_inicial.sql"),
+    include_str!("../migracoes/002_envios_nuvem.sql"),
+];
 
 /// Abre (ou cria) o banco no caminho dado e aplica as migrações pendentes.
 pub fn abrir(caminho: &Path) -> Resultado<Connection> {
     let conn = Connection::open(caminho)?;
     configurar(&conn)?;
+    migrar(&conn)?;
+    Ok(conn)
+}
+
+/// Como `abrir`, mas antes de migrar um banco que já tem dados (a primeira
+/// abertura depois de instalar uma versão nova) guarda uma cópia em `pasta_backups`.
+/// Se a migração der errado, os dados de antes da atualização estão lá.
+pub fn abrir_com_backup_antes_de_migrar(
+    caminho: &Path,
+    pasta_backups: &Path,
+    manter_backups: usize,
+) -> Resultado<Connection> {
+    let conn = Connection::open(caminho)?;
+    configurar(&conn)?;
+    let atual = versao_schema(&conn)?;
+    if deve_copiar_antes_de_migrar(atual, MIGRACOES.len() as i64) {
+        backup::criar_local(&conn, pasta_backups, manter_backups)?;
+    }
     migrar(&conn)?;
     Ok(conn)
 }
@@ -22,6 +43,11 @@ pub fn abrir_em_memoria() -> Resultado<Connection> {
     configurar(&conn)?;
     migrar(&conn)?;
     Ok(conn)
+}
+
+/// Banco com dados (schema > 0) e migração pendente: é uma atualização do app.
+fn deve_copiar_antes_de_migrar(atual: i64, total: i64) -> bool {
+    atual > 0 && atual < total
 }
 
 fn configurar(conn: &Connection) -> Resultado<()> {
@@ -76,6 +102,47 @@ mod testes {
         let conn = abrir(&caminho).unwrap();
         assert_eq!(versao_schema(&conn).unwrap(), MIGRACOES.len() as i64);
         drop(conn);
+        std::fs::remove_dir_all(&pasta).unwrap();
+    }
+
+    #[test]
+    fn decide_quando_copiar_antes_de_migrar() {
+        assert!(!deve_copiar_antes_de_migrar(0, 3)); // banco novo
+        assert!(deve_copiar_antes_de_migrar(1, 3)); // atualização
+        assert!(deve_copiar_antes_de_migrar(2, 3));
+        assert!(!deve_copiar_antes_de_migrar(3, 3)); // já atualizado
+    }
+
+    #[test]
+    fn copia_o_banco_antes_de_migrar_so_quando_ha_migracao_pendente() {
+        let pasta = std::env::temp_dir().join(format!("acai-teste-migra-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        std::fs::create_dir_all(&pasta).unwrap();
+        let caminho = pasta.join("teste.db");
+        let backups = pasta.join("backups");
+
+        // Banco novo: nada a preservar.
+        drop(abrir_com_backup_antes_de_migrar(&caminho, &backups, 5).unwrap());
+        assert!(backup::listar_locais(&backups).unwrap().is_empty());
+
+        // Simula um banco criado por uma versão anterior do app (sem a última migração).
+        let antigo = pasta.join("antigo.db");
+        let conn = Connection::open(&antigo).unwrap();
+        for sql in &MIGRACOES[..MIGRACOES.len() - 1] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", MIGRACOES.len() as i64 - 1).unwrap();
+        drop(conn);
+        let conn = abrir_com_backup_antes_de_migrar(&antigo, &backups, 5).unwrap();
+        assert_eq!(versao_schema(&conn).unwrap(), MIGRACOES.len() as i64);
+        drop(conn);
+        assert_eq!(backup::listar_locais(&backups).unwrap().len(), 1);
+
+        // Já atualizado: abrir de novo não cria cópia.
+        drop(abrir_com_backup_antes_de_migrar(&antigo, &backups, 5).unwrap());
+        drop(abrir_com_backup_antes_de_migrar(&caminho, &backups, 5).unwrap());
+        assert_eq!(backup::listar_locais(&backups).unwrap().len(), 1);
+
         std::fs::remove_dir_all(&pasta).unwrap();
     }
 

@@ -1,13 +1,14 @@
 {
   "name": "acai-estoque",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "instalador": "scripts/gerar-instalador.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0"

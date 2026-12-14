@@ -1,6 +1,6 @@
 [package]
 name = "acai-estoque"
-version = "0.1.0"
+version = "0.2.0"
 description = "Controle de estoque e vendas para loja de açaí"
 edition = "2024"
 

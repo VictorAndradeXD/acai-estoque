@@ -58,6 +58,31 @@ export interface ArquivoBackup {
   tamanho_bytes: number;
 }
 
+export interface SituacaoNuvem {
+  configurado: boolean;
+  enviando: boolean;
+  ultimo_sucesso_em: string | null;
+  ultimo_objeto: string | null;
+  ultima_falha_em: string | null;
+  ultimo_erro: string | null;
+  proxima_tentativa_em: string | null;
+}
+
+export interface ConfigNuvem {
+  conta_id: string;
+  bucket: string;
+  chave_acesso: string;
+  chave_secreta_definida: boolean;
+}
+
+export interface DadosConfigNuvem {
+  conta_id: string;
+  bucket: string;
+  chave_acesso: string;
+  /** Vazio mantém a chave já salva. */
+  chave_secreta: string | null;
+}
+
 export interface AppInfo {
   versao: string;
   versao_schema: number;
@@ -76,7 +101,15 @@ export const api = {
     invoke<Movimentacao[]>("estoque_historico", { produtoId }),
   backupCriarLocal: () => invoke<string>("backup_criar_local"),
   backupListarLocais: () => invoke<ArquivoBackup[]>("backup_listar_locais"),
+  nuvemSituacao: () => invoke<SituacaoNuvem>("nuvem_situacao"),
+  nuvemConfig: () => invoke<ConfigNuvem | null>("nuvem_config"),
+  nuvemSalvarConfig: (dados: DadosConfigNuvem) => invoke<ConfigNuvem>("nuvem_salvar_config", { dados }),
+  nuvemRemoverConfig: () => invoke<void>("nuvem_remover_config"),
+  nuvemEnviarAgora: () => invoke<void>("nuvem_enviar_agora"),
 };
+
+/** Evento emitido pelo Rust quando a situação do backup na nuvem muda. */
+export const EVENTO_NUVEM = "backup-nuvem";
 
 /** O Rust devolve o erro como texto; outros erros viram mensagem genérica. */
 export function mensagemDeErro(e: unknown): string {
