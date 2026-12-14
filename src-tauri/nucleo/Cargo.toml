@@ -1,0 +1,11 @@
+[package]
+name = "nucleo"
+version = "0.1.0"
+edition = "2024"
+description = "Regras de negócio e banco de dados (SQLite), sem dependência do Tauri"
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

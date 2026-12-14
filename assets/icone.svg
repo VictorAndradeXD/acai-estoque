@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="220" fill="#4a1a5c"/>
+  <!-- açaí (topo da tigela) -->
+  <ellipse cx="512" cy="500" rx="300" ry="90" fill="#2a0b36"/>
+  <path d="M232 470 Q512 250 792 470 Z" fill="#6b2a82"/>
+  <circle cx="420" cy="400" r="38" fill="#8e44ad"/>
+  <circle cx="530" cy="370" r="34" fill="#9b59b6"/>
+  <circle cx="620" cy="420" r="30" fill="#8e44ad"/>
+  <!-- tigela -->
+  <path d="M200 500 H824 Q800 780 512 800 Q224 780 200 500 Z" fill="#ffffff"/>
+  <rect x="412" y="800" width="200" height="40" rx="20" fill="#ffffff"/>
+</svg>
