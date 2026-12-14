@@ -44,6 +44,9 @@ npm run check               # checagem de tipos da interface
 cd src-tauri && cargo test -p nucleo   # testes das regras e do banco
 ```
 
+Não há CI: o `npm run instalador` roda a checagem de tipos e os testes antes de gerar o `.exe`,
+e não gera nada se algum falhar.
+
 Os dados de desenvolvimento ficam em `~/.local/share/dev.victorandrade.acaiestoque/`.
 
 ## Instalador do Windows

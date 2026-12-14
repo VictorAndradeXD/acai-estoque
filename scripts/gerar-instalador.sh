@@ -19,6 +19,11 @@ if [ ! -e /usr/share/nsis/Stubs/zlib-x86-unicode ] || [ ! -d /usr/share/nsis/Plu
   exit 1
 fi
 
+# Sem CI: nada de instalador com teste quebrado.
+echo "Checando tipos da interface e rodando os testes do núcleo..."
+npm run --silent check
+(cd src-tauri && cargo test -p nucleo --quiet)
+
 npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis
 
 versao=$(node -p "require('./package.json').version")
