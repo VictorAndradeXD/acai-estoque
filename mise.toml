@@ -1,5 +1,0 @@
-[tools]
-node = "26"
-# Rust do projeto (via rustup), com o alvo do Windows para gerar o instalador no Linux.
-rust = { version = "1.100", targets = "x86_64-pc-windows-msvc" }
-"cargo:cargo-xwin" = "latest"

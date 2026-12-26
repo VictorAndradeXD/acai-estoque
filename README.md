@@ -7,12 +7,20 @@ Roda em um único computador com Windows 11, sem servidor e sem internet obrigat
 
 | Camada | Escolha | Por quê |
 | --- | --- | --- |
-| Janela | [Tauri 2](https://tauri.app) | Usa o WebView2 que já vem no Windows 11: instalador pequeno e pouca RAM |
-| Regras e banco | Rust (`src-tauri/nucleo`) + SQLite (`rusqlite`, embutido) | Um arquivo só, sem processo de banco rodando |
-| Interface | Svelte 5 + Vite + TypeScript | Compila para JS enxuto, sem runtime pesado |
+| App | C# + WinForms no **.NET Framework 4.8** | Já vem em todo Windows 10/11: nada para instalar. Abre rápido e usa pouca RAM, sem navegador embutido |
+| Banco | SQLite (`Microsoft.Data.Sqlite`) | Um arquivo só, sem processo de banco rodando |
+| Instalador | Inno Setup 6 | Instala por usuário (sem admin), atualiza por cima, fecha o app sozinho |
 
-O `nucleo` não depende do Tauri: as regras de negócio são testadas com `cargo test -p nucleo`
-em qualquer máquina, sem interface gráfica.
+```
+src/AcaiEstoque/
+  Nucleo/           regras de negócio e banco (sem tela): Produtos, Estoque, Backup, Nuvem/
+  Nucleo/Migracoes/ SQL das migrações (embutido no .exe)
+  Telas/            janelas e páginas (WinForms, feitas em código)
+  Servico.cs        conexão única com o banco + envio para a nuvem
+testes/AcaiEstoque.Testes/   testes (xUnit) das regras, do banco e da nuvem
+instalador/AcaiEstoque.iss   script do Inno Setup
+scripts/gerar-instalador.ps1 testes + build + instalador
+```
 
 ## Convenções do banco
 
@@ -22,71 +30,59 @@ em qualquer máquina, sem interface gráfica.
 - **Estoque é um histórico de movimentações** (entrada, venda, perda, ajuste, cancelamento);
   o saldo é a soma delas (view `estoque_saldos`).
 - Datas gravadas em UTC (ISO-8601).
-- Migrações em `src-tauri/nucleo/migracoes/`, aplicadas ao abrir o app (`PRAGMA user_version`).
-  Nunca altere uma migração publicada: crie a próxima.
-- Campos fiscais (NCM, CFOP, CPF na venda) já existem para uma futura NFC-e.
+- Migrações em `src/AcaiEstoque/Nucleo/Migracoes/`, aplicadas ao abrir o app (`PRAGMA user_version`).
+  Nunca altere uma migração publicada: crie a próxima (`003_...sql`).
+- As colunas `ncm` e `cfop` de `produtos` (migração 001) não são usadas pelo app e ficam vazias.
 
-## Desenvolvimento (Linux)
+O banco, o schema e a pasta de dados são **os mesmos da versão Tauri**: a loja continua com os dados
+que já tinha.
 
-Rust, Node e cargo-xwin vêm do `mise.toml` (só valem dentro do projeto). Pacotes do sistema,
-no Arch/Omarchy:
+## Desenvolvimento (Windows)
 
-```sh
-sudo pacman -S --needed webkit2gtk-4.1   # para rodar o app no Linux
-yay -S nsis                              # para montar o instalador do Windows
+Ferramentas, uma vez (por usuário, sem admin):
+
+```powershell
+winget install Microsoft.DotNet.SDK.10        # compilar e testar
+winget install JRSoftware.InnoSetup --scope user   # montar o instalador
 ```
 
-```sh
-mise install
-npm install
-npm run tauri dev           # app com recarga automática
-npm run check               # checagem de tipos da interface
-cd src-tauri && cargo test -p nucleo   # testes das regras e do banco
+Dia a dia:
+
+```powershell
+$env:ACAI_PASTA_DADOS = "$env:TEMP\acai-dev"     # não mexe nos dados reais (ver abaixo)
+dotnet run --project src\AcaiEstoque             # abre o app
+dotnet test testes\AcaiEstoque.Testes            # testes
 ```
 
-Não há CI: o `npm run instalador` roda a checagem de tipos e os testes antes de gerar o `.exe`,
-e não gera nada se algum falhar.
+Ou abra `AcaiEstoque.slnx` no Visual Studio 2022 / VS Code (C# Dev Kit).
 
-Os dados de desenvolvimento ficam em `~/.local/share/dev.victorandrade.acaiestoque/`.
+> **Atenção, se este for o PC da loja:** sem `ACAI_PASTA_DADOS`, o app usa a pasta real:
+> `%APPDATA%\dev.victorandrade.acaiestoque\` (`acai.db`, `backups\`, `nuvem.json`).
 
-## Instalador do Windows
+## Instalador
 
-Gerado aqui mesmo no Linux, sem Windows:
-
-```sh
-npm run instalador
+```powershell
+.\scripts\gerar-instalador.ps1
 ```
 
-Sai em `instaladores/AcaiEstoque-<versão>-instalador.exe`.
+Roda os testes (não gera nada se algum falhar), compila e monta
+`instaladores\AcaiEstoque-<versão>-instalador.exe` (~3 MB).
 
-O pacote `nsis` do AUR é compilado só para 64 bits e não traz os stubs `x86-unicode` que o
-instalador do Tauri usa. Copie-os uma vez do zip oficial da **mesma versão** do `makensis -VERSION`
-(refaça se o `nsis` for atualizado):
+**Subir a versão:** altere `<Version>` em `src/AcaiEstoque/AcaiEstoque.csproj` (única fonte da versão).
 
-```sh
-v=$(makensis -VERSION | tr -d v)
-curl -L -o /tmp/nsis.zip "https://downloads.sourceforge.net/project/nsis/NSIS%203/$v/nsis-$v.zip"
-unzip -q -o /tmp/nsis.zip -d /tmp
-sudo cp -r /tmp/nsis-$v/Stubs/*-x86-unicode /usr/share/nsis/Stubs/
-sudo cp -r /tmp/nsis-$v/Plugins/x86-unicode /usr/share/nsis/Plugins/
-``` O cargo-xwin baixa as bibliotecas da
-Microsoft na primeira vez.
+**Instalar ou atualizar na loja:** copie o `.exe` (pendrive é o melhor caminho) e dê dois cliques.
+- Não pede senha de administrador; instala em `%LOCALAPPDATA%\Programs\Acai Estoque`.
+- Se o app estiver aberto, o instalador fecha-o sozinho antes de atualizar.
+- Os dados nunca são tocados, nem ao desinstalar. Se a versão nova tiver mudança no banco, o app
+  guarda uma cópia em `backups\` antes de migrar.
+- Na primeira instalação, a versão Tauri antiga é removida automaticamente (só o programa, não os dados).
 
-**Instalar:** dois cliques no `.exe`. Não pede senha de administrador (instala para o usuário).
-Na primeira vez o Windows pode mostrar "O Windows protegeu o computador", porque o executável não
-tem assinatura paga: clique em *Mais informações → Executar assim mesmo*.
-
-**Atualizar:**
-1. Suba a versão: `npm version 0.2.0 --no-git-tag-version` (o `package.json` é a única fonte da versão).
-2. `npm run instalador`.
-3. Rode o instalador novo na máquina da loja, por cima do antigo. Se o app estiver aberto, o
-   instalador pede para fechá-lo.
-
-Os dados não são tocados pela atualização. Na primeira abertura depois dela, se houver mudança no
-banco, o app guarda uma cópia em `backups\` antes de migrar.
-
-No Windows, os dados ficam em `%APPDATA%\dev.victorandrade.acaiestoque\`
-(`acai.db` e a pasta `backups\`).
+**Antivírus e "O Windows protegeu o computador":** o app é .NET comum (sem compactadores, sem
+runtime embutido) e o instalador é Inno Setup, então antivírus não costumam implicar. O aviso azul do
+SmartScreen aparece só para arquivos **baixados da internet/e-mail/WhatsApp** sem assinatura digital;
+copiado por **pendrive** ele não aparece. Se aparecer: *Mais informações → Executar assim mesmo*
+(ou botão direito no `.exe` → Propriedades → *Desbloquear*). Para eliminar o aviso de vez é preciso
+assinar o instalador (ex.: Azure Trusted Signing); o Inno Setup tem suporte via `SignTool`.
 
 ## Backup
 
@@ -102,20 +98,48 @@ No Windows, os dados ficam em `%APPDATA%\dev.victorandrade.acaiestoque\`
 
   As credenciais ficam em `nuvem.json` na pasta de dados, fora do banco, para não irem parar dentro
   dos próprios backups. A retenção das cópias antigas se configura no bucket (regra de ciclo de vida
-  do R2, por exemplo apagar após 90 dias). O envio usa a API S3 com assinatura SigV4 própria
-  (`nucleo/src/nuvem/assinatura.rs`, testada contra o exemplo oficial da AWS).
+  do R2). O envio usa a API S3 com assinatura SigV4 própria (`Nucleo/Nuvem/Assinatura.cs`, testada
+  contra o exemplo oficial da AWS).
 
-  Teste contra um S3 real (ex.: MinIO local):
-  `ACAI_S3_ENDPOINT=... ACAI_S3_BUCKET=... ACAI_S3_CHAVE=... ACAI_S3_SEGREDO=... cargo test -p nucleo -- --ignored`
+### Segurança das credenciais do Cloudflare
+
+- **Chave secreta cifrada:** no `nuvem.json` a Secret Access Key fica em `chave_secreta_dpapi`,
+  cifrada com o DPAPI do Windows (escopo do usuário + entropia própria do app). Só o mesmo usuário do
+  Windows, no mesmo PC, decifra. Um `nuvem.json` copiado (pendrive, outro PC, imagem do disco, outra
+  conta do Windows) não revela a chave. Arquivos antigos (até 0.5.0, com `chave_secreta` aberta) são
+  regravados cifrados na primeira leitura. Se o arquivo não decifrar, o app mostra "configure de novo".
+- **O limite:** um vírus rodando *como o usuário da loja* consegue usar a chave, porque o próprio app
+  precisa usá-la para enviar. Nenhuma cifragem local evita isso; o que limita o estrago é a
+  configuração no Cloudflare abaixo.
+
+Configuração recomendada no painel do Cloudflare (uma vez por loja):
+
+1. **Um bucket por loja** (ex.: `acai-loja-centro`). Nunca compartilhe bucket ou token entre lojas.
+2. **Token R2 com *Object Read & Write* restrito só a esse bucket** (R2 → Manage API tokens →
+   *Apply to specific buckets only*). Nunca use token de conta/admin nem a Global API Key. Assim, se
+   o PC for invadido, o invasor só alcança os backups daquela loja (que já estão no próprio PC), e
+   não a sua conta, seus outros buckets ou outras lojas.
+3. **Bucket lock** (bucket → Settings → Bucket lock rules): regra para o prefixo `backups/` com
+   retenção (ex.: 30 dias). Impede que alguém com o token apague ou sobrescreva os backups, mesmo
+   num ataque de ransomware.
+4. **Regra de ciclo de vida** apagando `backups/` com mais de 90 dias (maior que a retenção do lock).
+5. Se desconfiar de invasão: revogue o token no painel, crie outro e configure de novo na tela Backup.
+
+**Instalador da loja já configurado:** `.\scripts\gerar-instalador.ps1 -Credenciais <arquivo.json>`
+(formato do `nuvem.json` antigo: `conta_id`, `bucket`, `chave_acesso`, `chave_secreta`) gera
+`AcaiEstoque-<versão>-instalador-<bucket>.exe`. Ao instalar, o app roda `--importar-nuvem`, grava a
+chave cifrada (DPAPI) para o usuário que está instalando e apaga o arquivo temporário. Esse `.exe`
+**contém a chave**: leve por pendrive, nunca por WhatsApp/e-mail, e apague depois de instalar.
+Instale logado como o usuário da loja e sem "Executar como administrador".
 
 ## Roteiro
 
 - [x] Produtos (por peso e por unidade), ativação e desativação
 - [x] Estoque: entrada, perda e ajuste por contagem, com histórico
 - [x] Backup local verificado
-- [ ] Caixa: abertura, vendas com várias formas de pagamento, fechamento
-- [ ] Relatórios: vendas por período, mais vendidos, estoque baixo
 - [x] Backup automático no Cloudflare R2, com nova tentativa a cada 1 h quando falha
+- [x] Caixa: abertura, vendas por peso/unidade com várias formas de pagamento e troco, cancelamento, fechamento com conferência da gaveta
+- [x] Relatórios: vendas por período e por dia, mais vendidos, caixas (diferença da gaveta), estoque baixo; exporta CSV
 - [ ] Restauração de backup pela tela
 - [ ] Leitura da balança pela serial (se o modelo tiver saída)
 - [ ] NFC-e via API externa (se a loja for obrigada)

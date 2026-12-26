@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Única fonte da versão: o instalador lê daqui. -->
+    <Version>0.5.1</Version>
+
+    <OutputType>WinExe</OutputType>
+    <!-- .NET Framework 4.8 já vem em todo Windows 11 (e Windows 10 1903+): nada para instalar. -->
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Põe a DLL nativa do SQLite (e_sqlite3.dll) ao lado do .exe. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>AcaiEstoque</AssemblyName>
+    <RootNamespace>AcaiEstoque</RootNamespace>
+    <Product>Açaí Estoque</Product>
+    <Description>Controle de estoque e vendas para loja de açaí</Description>
+    <ApplicationIcon>icone.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.11" />
+    <!-- Fixa o SQLite nativo numa versão corrigida (a 2.1.10 que viria junto tem vulnerabilidade conhecida). -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
+    <!-- ProtectedData (DPAPI): cifra a chave secreta do R2 no nuvem.json. -->
+    <Reference Include="System.Security" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Nucleo\Migracoes\*.sql" LogicalName="Migracoes.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AcaiEstoque.Testes" />
+  </ItemGroup>
+
+</Project>
