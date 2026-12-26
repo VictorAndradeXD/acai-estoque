@@ -1,0 +1,5 @@
+# Fins de linha: LF no repositório, nativo no computador de cada um (Windows, WSL).
+* text=auto
+*.cs text diff=csharp
+*.png binary
+*.ico binary
