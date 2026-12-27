@@ -30,7 +30,7 @@ Os dados dos prints são fictícios.
 - Venda, pagamento e baixa de estoque gravados na mesma transação
 - Backup verificado e enviado ao Cloudflare R2, com nova tentativa em caso de falha
 - Credenciais cifradas com DPAPI e assinatura AWS SigV4 própria
-- 53 testes em xUnit (67 casos) cobrindo regras, banco e nuvem
+- 57 testes em xUnit (75 casos) cobrindo regras, banco, nuvem e telas
 
 ## Stack
 
@@ -46,7 +46,7 @@ src/AcaiEstoque/
   Nucleo/Migracoes/ SQL das migrações (embutido no .exe)
   Telas/            janelas e páginas (WinForms, feitas em código)
   Servico.cs        conexão única com o banco + envio para a nuvem
-testes/AcaiEstoque.Testes/   testes (xUnit) das regras, do banco e da nuvem
+testes/AcaiEstoque.Testes/   testes (xUnit) das regras, do banco, da nuvem e das telas
 instalador/AcaiEstoque.iss   script do Inno Setup
 scripts/gerar-instalador.ps1 testes + build + instalador
 ```
