@@ -1,5 +1,7 @@
 # Açaí — Estoque e Vendas
 
+[![CI](https://github.com/VictorAndradeXD/acai-estoque/actions/workflows/ci.yml/badge.svg)](https://github.com/VictorAndradeXD/acai-estoque/actions/workflows/ci.yml)
+
 Aplicativo desktop para controle de estoque e vendas de uma loja de açaí.
 Roda em um único computador com Windows 11, sem servidor e sem internet obrigatória.
 
@@ -22,6 +24,13 @@ Os dados dos prints são fictícios.
 | Backup local e na nuvem | Fechamento do caixa |
 | --- | --- |
 | ![Situação do envio para o Cloudflare R2 e cópias locais](docs/prints/backup.png) | <img src="docs/prints/fechamento.png" alt="Conferência do dinheiro da gaveta no fechamento" width="300"> |
+
+## Destaques técnicos
+
+- Venda, pagamento e baixa de estoque gravados na mesma transação
+- Backup verificado e enviado ao Cloudflare R2, com nova tentativa em caso de falha
+- Credenciais cifradas com DPAPI e assinatura AWS SigV4 própria
+- 43 testes em xUnit (57 casos) cobrindo regras, banco e nuvem
 
 ## Stack
 
