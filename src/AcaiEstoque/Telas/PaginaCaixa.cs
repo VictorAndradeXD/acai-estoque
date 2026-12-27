@@ -142,14 +142,15 @@ namespace AcaiEstoque.Telas
                 (Ui.TituloSecao("Venda"), false), (entrada, false), (listaItens, true), (rodapeVenda, false));
 
             foreach (var t in new[] { dinheiro, pix, debito, credito }) Ui.Dica(t, "0,00");
-            var tudoEm = Ui.Linha(Ui.Rotulo("Receber o restante em:", Ui.Pequena, Ui.TextoSuave));
-            ((Label)tudoEm.Controls[0]).Margin = Ui.Pad(0, 6, 4, 0);
+            // Rótulo em cima: ao lado dos botões, a linha não cabe em janelas estreitas e corta o último.
+            var botoesTudoEm = Ui.Linha();
+            var tudoEm = Ui.Coluna(Ui.Rotulo("Receber o restante em:", Ui.Pequena, Ui.TextoSuave), botoesTudoEm);
             foreach (var (nome, campo) in new[] { ("Dinheiro", dinheiro), ("Pix", pix), ("Débito", debito), ("Crédito", credito) })
             {
                 var b = Ui.Botao(nome, pequeno: true);
-                b.Margin = Ui.Pad(0, 0, 6, 0);
+                b.Margin = Ui.Pad(0, 0, campo == credito ? 0 : 6, 0);
                 b.Click += (s, e) => PagarRestanteEm(campo);
-                tudoEm.Controls.Add(b);
+                botoesTudoEm.Controls.Add(b);
             }
             finalizar.Font = Ui.Subtitulo;
             finalizar.Dock = DockStyle.Fill;
