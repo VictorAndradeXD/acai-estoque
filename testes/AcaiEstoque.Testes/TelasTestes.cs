@@ -1,13 +1,10 @@
-using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
-using System.Runtime.ExceptionServices;
-using System.Threading;
 using System.Windows.Forms;
 using AcaiEstoque.Nucleo;
-using AcaiEstoque.Telas;
 using Xunit;
+using static AcaiEstoque.Testes.Janela;
 
 namespace AcaiEstoque.Testes
 {
@@ -15,6 +12,7 @@ namespace AcaiEstoque.Testes
     /// Regressão: até a 0.5.1, "Crédito", "Limpar venda" e o rótulo do produto apareciam cortados no
     /// Caixa em janelas estreitas. Abre a janela de verdade no tamanho mínimo e procura o que passa da borda.
     /// </summary>
+    [Collection("Telas")]
     public class TelasTestes
     {
         [Theory]
@@ -57,59 +55,6 @@ namespace AcaiEstoque.Testes
             janela.Show();
             Assert.Equal(new[] { "Cortado" }, Cortados(janela));
         });
-
-        static readonly Point ForaDaTela = new Point(-20_000, 0);
-
-        static void NaJanelaMinima(Action<Form, Servico> teste) => EmThreadDeTela(() =>
-        {
-            using var pasta = new PastaTemporaria();
-            using var servico = new Servico(pasta.Caminho);
-            servico.ComBanco(c =>
-            {
-                Produtos.Salvar(c, ProdutosTestes.AcaiKg());
-                Caixas.Abrir(c, 15_000);
-            });
-            using (var g = Graphics.FromHwnd(IntPtr.Zero)) Ui.Escala = g.DpiX / 96f;
-            using var janela = new FormPrincipal(servico)
-            {
-                WindowState = FormWindowState.Normal,
-                StartPosition = FormStartPosition.Manual,
-                Location = ForaDaTela,
-                ShowInTaskbar = false,
-            };
-            janela.Size = janela.MinimumSize;
-            janela.Show();
-            Application.DoEvents();
-            Assert.Equal(janela.MinimumSize, janela.Size);
-            teste(janela, servico);
-        });
-
-        /// <summary>O WinForms exige uma thread STA, e o xUnit usa MTA.</summary>
-        static void EmThreadDeTela(Action corpo)
-        {
-            Exception? erro = null;
-            var thread = new Thread(() =>
-            {
-                try { corpo(); }
-                catch (Exception e) { erro = e; }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            if (erro != null) ExceptionDispatchInfo.Capture(erro).Throw();
-        }
-
-        static IEnumerable<Control> Visiveis(Control pai) =>
-            pai.Controls.Cast<Control>().Where(c => c.Visible).SelectMany(c => new[] { c }.Concat(Visiveis(c)));
-
-        static T Achar<T>(Control pai, string texto) where T : Control =>
-            Visiveis(pai).OfType<T>().First(c => c.Text == texto);
-
-        static void Clicar(Control janela, string botao)
-        {
-            Achar<Button>(janela, botao).PerformClick();
-            Application.DoEvents();
-        }
 
         /// <summary>29,9 kg de açaí: um total alto, para os valores ocuparem bastante espaço.</summary>
         static void AdicionarItem(Control janela)

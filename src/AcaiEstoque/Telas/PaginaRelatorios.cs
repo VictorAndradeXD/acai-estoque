@@ -348,11 +348,16 @@ namespace AcaiEstoque.Telas
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                 OverwritePrompt = true,
             };
-            if (dialogo.ShowDialog(FindForm()) != DialogResult.OK) return;
+            if (dialogo.ShowDialog(FindForm()) == DialogResult.OK) SalvarPlanilha(dialogo.FileName);
+        }
+
+        /// <summary>Separado da escolha do arquivo porque os testes não operam o "Salvar como" do Windows.</summary>
+        internal void SalvarPlanilha(string arquivo)
+        {
             try
             {
-                File.WriteAllText(dialogo.FileName, Csv(), new UTF8Encoding(true));
-                aviso.Ok($"Planilha salva em {dialogo.FileName}");
+                File.WriteAllText(arquivo, Csv(), new UTF8Encoding(true));
+                aviso.Ok($"Planilha salva em {arquivo}");
             }
             catch (Exception e)
             {
