@@ -10,6 +10,7 @@ namespace AcaiEstoque.Telas
     /// <summary>
     /// Caixa: abrir com fundo de troco, registrar vendas (por peso ou unidade, várias formas de
     /// pagamento), cancelar venda e fechar com a conferência do dinheiro.
+    /// "Venda passada" usa a mesma tela para lançar uma venda de outro dia no caixa daquele dia.
     /// Atalhos: F2 = produto, Enter = adicionar item, F10 = finalizar venda.
     /// </summary>
     internal sealed class PaginaCaixa : Pagina
@@ -39,7 +40,20 @@ namespace AcaiEstoque.Telas
 
         readonly Label info = Ui.Rotulo("", Ui.Fonte, Ui.TextoSuave);
         readonly Button fechar = Ui.Botao("Fechar caixa");
+        readonly Button vendaPassada = Ui.Botao("Venda passada");
         readonly Aviso aviso = new Aviso();
+
+        // Venda passada: a faixa amarela mostra que a venda não é de agora.
+        bool lancandoPassada;
+        readonly TableLayoutPanel faixaPassada;
+        readonly DateTimePicker quando = new DateTimePicker
+        {
+            Format = DateTimePickerFormat.Custom,
+            CustomFormat = "dd/MM/yyyy HH:mm",
+            Font = Ui.Fonte,
+            Width = Ui.Px(170),
+        };
+        readonly Button voltarParaHoje = Ui.Botao("Voltar para hoje");
 
         // Caixa fechado
         readonly TableLayoutPanel painelFechado;
@@ -73,6 +87,7 @@ namespace AcaiEstoque.Telas
         readonly Label situacao = Ui.Rotulo("", Ui.Subtitulo);
         readonly Button finalizar = Ui.Botao("Finalizar venda (F10)", primario: true);
 
+        readonly Label tituloVendas = Ui.TituloSecao("Vendas deste caixa");
         readonly Lista listaVendas = new Lista();
         readonly Button cancelarVenda = Ui.Botao("Cancelar venda", pequeno: true);
 
@@ -82,8 +97,17 @@ namespace AcaiEstoque.Telas
 
             var titulo = Ui.Linha(Ui.TituloPagina("Caixa"), info);
             info.Margin = Ui.Pad(12, 10, 0, 0);
-            Linha(Ui.Cabecalho(titulo, fechar));
+            Linha(Ui.Cabecalho(titulo, vendaPassada, fechar));
             Linha(aviso);
+
+            var rotuloQuando = Ui.Rotulo("Quando foi a venda? (hora aproximada)", Ui.Negrito, Ui.Amarelo);
+            rotuloQuando.Margin = Ui.Pad(0, 6, 10, 0);
+            quando.Margin = Ui.Pad(0, 3, 0, 0);
+            faixaPassada = Ui.Cabecalho(Ui.Linha(rotuloQuando, quando), voltarParaHoje);
+            faixaPassada.BackColor = Ui.AmareloClaro;
+            faixaPassada.Padding = Ui.Pad(12, 8, 12, 8);
+            faixaPassada.Visible = false;
+            Linha(faixaPassada);
 
             // ---- Caixa fechado ----
             fundo.Width = Ui.Px(200);
@@ -175,7 +199,7 @@ namespace AcaiEstoque.Telas
             listaVendas.DefinirColunas(("Hora", 14, false), ("Itens", 46, false), ("Pagamento", 22, false), ("Total", 18, true));
             var direita = Coluna(Ui.Pad(0),
                 (pagamento, false),
-                (Ui.Cabecalho(Ui.TituloSecao("Vendas deste caixa"), cancelarVenda), false),
+                (Ui.Cabecalho(tituloVendas, cancelarVenda), false),
                 (listaVendas, true));
 
             painelAberto = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Fill, Margin = Ui.Pad(0) };
@@ -190,6 +214,9 @@ namespace AcaiEstoque.Telas
             abrir.Click += (s, e) => AbrirCaixa();
             fundo.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; AbrirCaixa(); } };
             fechar.Click += (s, e) => FecharCaixa();
+            vendaPassada.Click += (s, e) => MudarModo(passada: true);
+            voltarParaHoje.Click += (s, e) => MudarModo(passada: false);
+            quando.ValueChanged += (s, e) => { if (lancandoPassada) { AtualizarTextosDoModo(); CarregarVendas(); } };
             produto.KeyDown += ProdutoKeyDown;
             produto.SelectionChangeCommitted += (s, e) => BeginInvoke(new Action(ProdutoEscolhido));
             quantidade.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Adicionar(); } };
@@ -234,13 +261,14 @@ namespace AcaiEstoque.Telas
                 aviso.Erro(e);
             }
             var aberto = caixa != null;
-            painelFechado.Visible = !aberto;
-            painelAberto.Visible = aberto;
-            fechar.Visible = aberto;
-            info.Text = aberto
-                ? $"aberto em {Formato.DataHora(caixa!.AbertoEm)} · fundo de troco {Formato.Reais(caixa.AberturaCentavos)}"
-                : "";
-            if (!aberto)
+            var vendendo = aberto || lancandoPassada;
+            painelFechado.Visible = !vendendo;
+            painelAberto.Visible = vendendo;
+            faixaPassada.Visible = lancandoPassada;
+            vendaPassada.Visible = !lancandoPassada;
+            fechar.Visible = aberto && !lancandoPassada;
+            AtualizarTextosDoModo();
+            if (!vendendo)
             {
                 FocarDepois(fundo);
                 return;
@@ -284,6 +312,39 @@ namespace AcaiEstoque.Telas
                 if (keyData == Keys.F2) { produto.Focus(); produto.SelectAll(); return true; }
             }
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        // ---------------- Venda passada ----------------
+
+        void MudarModo(bool passada)
+        {
+            // A venda em andamento é de um dia só: trocar no meio a lançaria na data errada.
+            if (itens.Count > 0)
+            {
+                aviso.Erro("Finalize ou limpe a venda em andamento antes de mudar o dia.");
+                return;
+            }
+            if (passada)
+            {
+                var agora = DateTime.Now;
+                quando.MaxDate = DateTimePicker.MaximumDateTime;
+                quando.Value = agora.AddDays(-1);
+                quando.MaxDate = agora;
+            }
+            lancandoPassada = passada;
+            aviso.Limpar();
+            LimparVenda();
+            AoMostrar();
+        }
+
+        void AtualizarTextosDoModo()
+        {
+            var dia = quando.Value.ToString("dd/MM/yyyy", Formato.PtBr);
+            info.Text = lancandoPassada ? "lançando venda passada"
+                : caixa != null ? $"aberto em {Formato.DataHora(caixa.AbertoEm)} · fundo de troco {Formato.Reais(caixa.AberturaCentavos)}"
+                : "";
+            tituloVendas.Text = lancandoPassada ? $"Vendas de {dia}" : "Vendas deste caixa";
+            finalizar.Text = lancandoPassada ? $"Lançar em {dia} (F10)" : "Finalizar venda (F10)";
         }
 
         // ---------------- Abrir e fechar ----------------
@@ -546,12 +607,13 @@ namespace AcaiEstoque.Telas
             remover.Enabled = temItens;
             limpar.Enabled = temItens;
             cancelarVenda.Enabled = listaVendas.SelectedItems.Count > 0
-                && listaVendas.SelectedItems[0].Tag is VendaResumo { Cancelada: false };
+                && listaVendas.SelectedItems[0].Tag is VendaResumo { Cancelada: false } v
+                && (v.Passada || v.CaixaId == caixa?.Id);
         }
 
         void Finalizar()
         {
-            if (caixa == null || itens.Count == 0) return;
+            if ((caixa == null && !lancandoPassada) || itens.Count == 0) return;
             if (Total is not long t)
             {
                 aviso.Erro("Desconto inválido. Use, por exemplo, 2,00.");
@@ -578,9 +640,19 @@ namespace AcaiEstoque.Telas
                     Itens = itens.Select(i => new ItemPedido { ProdutoId = i.Produto.Id, Quantidade = i.Quantidade }).ToList(),
                     DescontoCentavos = Desconto ?? 0,
                     Pagamentos = calc.Pagamentos,
+                    Quando = lancandoPassada ? quando.Value.ToUniversalTime() : (DateTime?)null,
                 }));
-                aviso.Ok($"Venda nº {id} registrada: {Formato.Reais(t)}." +
-                         (calc.TrocoCentavos > 0 ? $"   TROCO: {Formato.Reais(calc.TrocoCentavos)}" : ""));
+                if (lancandoPassada)
+                {
+                    var contados = servico.ComBanco(c => Caixas.ItensJaContados(c, id));
+                    aviso.Ok($"Venda nº {id} lançada em {quando.Value.ToString("dd/MM/yyyy", Formato.PtBr)}: {Formato.Reais(t)}." +
+                             (contados.Count > 0
+                                 ? $" Estoque não alterado para {string.Join(", ", contados)}: já houve contagem depois dessa data."
+                                 : ""));
+                }
+                else
+                    aviso.Ok($"Venda nº {id} registrada: {Formato.Reais(t)}." +
+                             (calc.TrocoCentavos > 0 ? $"   TROCO: {Formato.Reais(calc.TrocoCentavos)}" : ""));
                 LimparVenda();
                 produtos = servico.ComBanco(c => Produtos.Listar(c, false));
                 CarregarVendas();
@@ -595,10 +667,12 @@ namespace AcaiEstoque.Telas
 
         void CarregarVendas()
         {
-            if (caixa == null) return;
+            if (caixa == null && !lancandoPassada) return;
             try
             {
-                var vendas = servico.ComBanco(c => Caixas.Vendas(c, caixa.Id));
+                var vendas = servico.ComBanco(c => lancandoPassada
+                    ? Caixas.VendasNoDia(c, quando.Value)
+                    : Caixas.Vendas(c, caixa!.Id));
                 listaVendas.BeginUpdate();
                 listaVendas.Items.Clear();
                 foreach (var v in vendas)
@@ -606,7 +680,7 @@ namespace AcaiEstoque.Telas
                     var item = new ListViewItem(new[]
                     {
                         Formato.DataHora(v.CriadoEm).Substring(11),
-                        v.Cancelada ? "CANCELADA · " + v.Itens : v.Itens,
+                        (v.Cancelada ? "CANCELADA · " : v.Passada ? "PASSADA · " : "") + v.Itens,
                         v.Formas.Length == 0 ? "—" : v.Formas,
                         Formato.Reais(v.TotalCentavos),
                     }) { Tag = v };
@@ -632,7 +706,10 @@ namespace AcaiEstoque.Telas
             try
             {
                 servico.ComBanco(c => Caixas.CancelarVenda(c, v.Id, motivo));
-                aviso.Ok($"Venda nº {v.Id} cancelada. Os itens voltaram para o estoque.");
+                var contados = servico.ComBanco(c => Caixas.ItensJaContados(c, v.Id));
+                aviso.Ok($"Venda nº {v.Id} cancelada. " + (contados.Count > 0
+                    ? $"O estoque de {string.Join(", ", contados)} não mudou, porque não tinha sido baixado."
+                    : "Os itens voltaram para o estoque."));
                 produtos = servico.ComBanco(c => Produtos.Listar(c, false));
                 CarregarVendas();
             }

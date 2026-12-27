@@ -13,7 +13,7 @@ namespace AcaiEstoque.Nucleo
     {
         /// <summary>
         /// Migrações em ordem (embutidas no .exe). A posição + 1 é a versão gravada em PRAGMA user_version.
-        /// Nunca altere uma migração já publicada: crie a próxima (003_...sql).
+        /// Nunca altere uma migração já publicada: crie a próxima (004_...sql).
         /// </summary>
         internal static readonly string[] Migracoes = CarregarMigracoes();
 

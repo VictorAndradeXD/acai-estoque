@@ -30,7 +30,7 @@ Os dados dos prints são fictícios.
 - Venda, pagamento e baixa de estoque gravados na mesma transação
 - Backup verificado e enviado ao Cloudflare R2, com nova tentativa em caso de falha
 - Credenciais cifradas com DPAPI e assinatura AWS SigV4 própria
-- 43 testes em xUnit (57 casos) cobrindo regras, banco e nuvem
+- 53 testes em xUnit (67 casos) cobrindo regras, banco e nuvem
 
 ## Stack
 
@@ -60,7 +60,7 @@ scripts/gerar-instalador.ps1 testes + build + instalador
   o saldo é a soma delas (view `estoque_saldos`).
 - Datas gravadas em UTC (ISO-8601).
 - Migrações em `src/AcaiEstoque/Nucleo/Migracoes/`, aplicadas ao abrir o app (`PRAGMA user_version`).
-  Nunca altere uma migração publicada: crie a próxima (`003_...sql`).
+  Nunca altere uma migração publicada: crie a próxima (`004_...sql`).
 - As colunas `ncm` e `cfop` de `produtos` (migração 001) não são usadas pelo app e ficam vazias.
 
 O banco, o schema e a pasta de dados são **os mesmos da versão Tauri**: a loja continua com os dados
@@ -169,6 +169,7 @@ Instale logado como o usuário da loja e sem "Executar como administrador".
 - [x] Backup automático no Cloudflare R2, com nova tentativa a cada 1 h quando falha
 - [x] Caixa: abertura, vendas por peso/unidade com várias formas de pagamento e troco, cancelamento, fechamento com conferência da gaveta
 - [x] Relatórios: vendas por período e por dia, mais vendidos, caixas (diferença da gaveta), estoque baixo; exporta CSV
+- [x] Venda passada: lançada depois, no caixa e na data em que aconteceu, com baixa no estoque
 - [ ] Restauração de backup pela tela
 - [ ] Leitura da balança pela serial (se o modelo tiver saída)
 - [ ] NFC-e via API externa (se a loja for obrigada)

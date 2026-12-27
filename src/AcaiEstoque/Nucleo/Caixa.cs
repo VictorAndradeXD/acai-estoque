@@ -40,11 +40,16 @@ namespace AcaiEstoque.Nucleo
         public List<ItemPedido> Itens { get; set; } = new List<ItemPedido>();
         public long DescontoCentavos { get; set; }
         public List<Pagamento> Pagamentos { get; set; } = new List<Pagamento>();
+        /// <summary>Venda passada: quando ela aconteceu (UTC). Nulo = agora, no caixa aberto.</summary>
+        public DateTime? Quando { get; set; }
     }
 
     public sealed class VendaResumo
     {
         public long Id { get; set; }
+        public long CaixaId { get; set; }
+        /// <summary>Venda passada, digitada depois.</summary>
+        public bool Passada { get; set; }
         public DateTime CriadoEm { get; set; }
         public long TotalCentavos { get; set; }
         public long DescontoCentavos { get; set; }
@@ -178,10 +183,56 @@ namespace AcaiEstoque.Nucleo
             return r;
         }
 
-        /// <summary>Registra a venda no caixa aberto, com baixa no estoque. Devolve o id da venda.</summary>
+        /// <summary>
+        /// Caixa de uma venda passada: o que estava aberto naquela hora; senão, um do mesmo dia; senão
+        /// (a loja nem abriu o caixa), cria um já fechado, sem dinheiro contado, só para guardar as vendas do dia.
+        /// </summary>
+        static long CaixaDaData(SqliteConnection c, DateTime quando)
+        {
+            var hora = HistoricoEnvios.Formatar(quando);
+            var (inicio, fim) = Relatorios.Limites(quando.ToLocalTime(), quando.ToLocalTime());
+            var achado = Sql.Escalar(c, @"
+                SELECT id FROM caixas
+                WHERE (aberto_em <= $hora AND (fechado_em IS NULL OR fechado_em >= $hora))
+                   OR (aberto_em >= $inicio AND aberto_em < $fim)
+                ORDER BY (aberto_em <= $hora AND (fechado_em IS NULL OR fechado_em >= $hora)) DESC,
+                         abs(julianday(aberto_em) - julianday($hora)), id
+                LIMIT 1", ("$hora", hora), ("$inicio", inicio), ("$fim", fim));
+            return (long)(achado ?? Sql.Escalar(c, @"
+                INSERT INTO caixas (aberto_em, fechado_em, observacao)
+                VALUES ($hora, $hora, 'Criado por venda passada') RETURNING id", ("$hora", hora))!);
+        }
+
+        /// <summary>
+        /// Houve contagem do produto depois dessa hora? Então o saldo já reflete a venda passada
+        /// (o produto não estava lá quando contaram), e baixar de novo descontaria duas vezes.
+        /// </summary>
+        static bool ContadoDepois(SqliteConnection c, long produtoId, DateTime quando) =>
+            Sql.Escalar(c, @"
+                SELECT 1 FROM movimentacoes_estoque
+                WHERE produto_id = $produto AND tipo = 'ajuste' AND criado_em > $quando LIMIT 1",
+                ("$produto", produtoId), ("$quando", HistoricoEnvios.Formatar(quando))) != null;
+
+        /// <summary>Produtos de uma venda passada que não baixaram o estoque, por já terem sido contados depois dela.</summary>
+        public static List<string> ItensJaContados(SqliteConnection c, long vendaId) =>
+            Sql.Listar(c, @"
+                SELECT DISTINCT p.nome
+                FROM venda_itens i
+                JOIN vendas v ON v.id = i.venda_id
+                JOIN produtos p ON p.id = i.produto_id
+                WHERE i.venda_id = $id AND v.lancada_em IS NOT NULL AND p.controla_estoque = 1
+                  AND NOT EXISTS (SELECT 1 FROM movimentacoes_estoque m
+                                  WHERE m.venda_id = i.venda_id AND m.produto_id = i.produto_id)
+                ORDER BY p.nome", r => r.GetString(0), ("$id", vendaId));
+
+        /// <summary>
+        /// Registra a venda, com baixa no estoque, e devolve o id. Sem data, vai para o caixa aberto;
+        /// com data (venda passada), para o caixa daquele dia, mesmo já fechado.
+        /// </summary>
         public static long RegistrarVenda(SqliteConnection c, NovaVenda v) => Sql.EmTransacao(c, () =>
         {
-            var caixa = Aberto(c) ?? throw new ErroValidacao("Abra o caixa antes de vender.");
+            if (v.Quando > DateTime.UtcNow) throw new ErroValidacao("A data da venda não pode ser no futuro.");
+            if (v.Quando == null && Aberto(c) == null) throw new ErroValidacao("Abra o caixa antes de vender.");
             if (v.Itens.Count == 0) throw new ErroValidacao("Adicione pelo menos um item.");
 
             var itens = new List<(Produto Produto, long Quantidade, long Total)>();
@@ -210,10 +261,17 @@ namespace AcaiEstoque.Nucleo
                     ? "O pagamento não cobre o total da venda."
                     : "O pagamento passa do total da venda.");
 
+            var agora = DateTime.UtcNow;
+            var quando = v.Quando ?? agora;
+            var passada = v.Quando != null;
+            var caixaId = passada ? CaixaDaData(c, quando) : Aberto(c)!.Id;
             var vendaId = (long)Sql.Escalar(c, @"
-                INSERT INTO vendas (caixa_id, subtotal_centavos, desconto_centavos, total_centavos)
-                VALUES ($caixa, $subtotal, $desconto, $total) RETURNING id",
-                ("$caixa", caixa.Id), ("$subtotal", subtotal), ("$desconto", v.DescontoCentavos), ("$total", total))!;
+                INSERT INTO vendas (caixa_id, criado_em, subtotal_centavos, desconto_centavos, total_centavos, lancada_em)
+                VALUES ($caixa, $quando, $subtotal, $desconto, $total, $lancada) RETURNING id",
+                ("$caixa", caixaId), ("$quando", HistoricoEnvios.Formatar(quando)), ("$subtotal", subtotal),
+                ("$desconto", v.DescontoCentavos), ("$total", total),
+                ("$lancada", passada ? HistoricoEnvios.Formatar(agora) : null))!;
+            var observacao = passada ? $"Venda passada, lançada em {agora.ToLocalTime():dd/MM/yyyy}" : null;
 
             foreach (var (p, qtd, totalItem) in itens)
             {
@@ -222,11 +280,12 @@ namespace AcaiEstoque.Nucleo
                     VALUES ($venda, $produto, $qtd, $preco, $total)",
                     ("$venda", vendaId), ("$produto", p.Id), ("$qtd", qtd), ("$preco", p.PrecoCentavos), ("$total", totalItem));
                 // Estoque zerado não impede a venda (a loja não pode parar); o produto aparece como negativo.
-                if (p.ControlaEstoque)
+                if (p.ControlaEstoque && !(passada && ContadoDepois(c, p.Id, quando)))
                     Sql.Executar(c, @"
-                        INSERT INTO movimentacoes_estoque (produto_id, tipo, quantidade, venda_id)
-                        VALUES ($produto, 'venda', $qtd, $venda)",
-                        ("$produto", p.Id), ("$qtd", -qtd), ("$venda", vendaId));
+                        INSERT INTO movimentacoes_estoque (produto_id, tipo, quantidade, venda_id, observacao, criado_em)
+                        VALUES ($produto, 'venda', $qtd, $venda, $obs, $quando)",
+                        ("$produto", p.Id), ("$qtd", -qtd), ("$venda", vendaId), ("$obs", observacao),
+                        ("$quando", HistoricoEnvios.Formatar(quando)));
             }
             foreach (var pg in pagamentos)
                 Sql.Executar(c, @"
@@ -236,14 +295,17 @@ namespace AcaiEstoque.Nucleo
             return vendaId;
         });
 
-        /// <summary>Cancela uma venda do caixa aberto e devolve as quantidades ao estoque.</summary>
+        /// <summary>
+        /// Cancela uma venda e devolve as quantidades ao estoque. Só do caixa aberto, a não ser que seja
+        /// uma venda passada: essa pode ter sido digitada errado depois de o caixa do dia já estar fechado.
+        /// </summary>
         public static void CancelarVenda(SqliteConnection c, long vendaId, string? motivo) => Sql.EmTransacao(c, () =>
         {
-            var caixa = Aberto(c) ?? throw new ErroValidacao("Só dá para cancelar vendas com o caixa aberto.");
-            var venda = Sql.Listar(c, "SELECT caixa_id, cancelada_em FROM vendas WHERE id = $id",
-                r => (Caixa: r.GetInt64(0), Cancelada: !r.IsDBNull(1)), ("$id", vendaId)).FirstOrDefault();
+            var venda = Sql.Listar(c, "SELECT caixa_id, cancelada_em, lancada_em FROM vendas WHERE id = $id",
+                r => (Caixa: r.GetInt64(0), Cancelada: !r.IsDBNull(1), Passada: !r.IsDBNull(2)), ("$id", vendaId)).FirstOrDefault();
             if (venda == default) throw new NaoEncontrado();
-            if (venda.Caixa != caixa.Id) throw new ErroValidacao("Só dá para cancelar vendas do caixa aberto.");
+            if (!venda.Passada && venda.Caixa != Aberto(c)?.Id)
+                throw new ErroValidacao("Só dá para cancelar vendas do caixa aberto.");
             if (venda.Cancelada) throw new ErroValidacao("Essa venda já foi cancelada.");
 
             var texto = string.IsNullOrWhiteSpace(motivo) ? null : motivo!.Trim();
@@ -259,12 +321,24 @@ namespace AcaiEstoque.Nucleo
         });
 
         /// <summary>Vendas de um caixa, mais recentes primeiro.</summary>
-        public static List<VendaResumo> Vendas(SqliteConnection c, long caixaId)
+        public static List<VendaResumo> Vendas(SqliteConnection c, long caixaId) =>
+            ListarVendas(c, "v.caixa_id = $caixa", ("$caixa", caixaId));
+
+        /// <summary>Vendas de um dia (horário local), de qualquer caixa, mais recentes primeiro.</summary>
+        public static List<VendaResumo> VendasNoDia(SqliteConnection c, DateTime dia)
         {
-            var vendas = Sql.Listar(c, @"
+            var (inicio, fim) = Relatorios.Limites(dia, dia);
+            return ListarVendas(c, "v.criado_em >= $inicio AND v.criado_em < $fim", ("$inicio", inicio), ("$fim", fim));
+        }
+
+        /// <summary>filtro é sempre um texto fixo do código, nunca algo digitado.</summary>
+        static List<VendaResumo> ListarVendas(SqliteConnection c, string filtro, params (string, object?)[] parametros)
+        {
+            var vendas = Sql.Listar(c, $@"
                 SELECT v.id, v.criado_em, v.total_centavos, v.desconto_centavos, v.cancelada_em, v.motivo_cancelamento,
-                       COALESCE((SELECT SUM(troco_centavos) FROM venda_pagamentos WHERE venda_id = v.id), 0)
-                FROM vendas v WHERE v.caixa_id = $caixa ORDER BY v.id DESC",
+                       COALESCE((SELECT SUM(troco_centavos) FROM venda_pagamentos WHERE venda_id = v.id), 0),
+                       v.caixa_id, v.lancada_em
+                FROM vendas v WHERE {filtro} ORDER BY v.criado_em DESC, v.id DESC",
                 r => new VendaResumo
                 {
                     Id = r.GetInt64(0),
@@ -274,23 +348,25 @@ namespace AcaiEstoque.Nucleo
                     Cancelada = !r.IsDBNull(4),
                     MotivoCancelamento = Sql.TextoOuNulo(r, 5),
                     TrocoCentavos = r.GetInt64(6),
+                    CaixaId = r.GetInt64(7),
+                    Passada = !r.IsDBNull(8),
                 },
-                ("$caixa", caixaId));
+                parametros);
             if (vendas.Count == 0) return vendas;
 
-            var itens = Sql.Listar(c, @"
+            var itens = Sql.Listar(c, $@"
                 SELECT i.venda_id, p.nome, p.venda, i.quantidade
                 FROM venda_itens i JOIN produtos p ON p.id = i.produto_id
                 JOIN vendas v ON v.id = i.venda_id
-                WHERE v.caixa_id = $caixa ORDER BY i.id",
+                WHERE {filtro} ORDER BY i.id",
                 r => (Venda: r.GetInt64(0), Nome: r.GetString(1), Tipo: Produtos.DeTexto(r.GetString(2)), Qtd: r.GetInt64(3)),
-                ("$caixa", caixaId)).ToLookup(i => i.Venda);
-            var formas = Sql.Listar(c, @"
+                parametros).ToLookup(i => i.Venda);
+            var formas = Sql.Listar(c, $@"
                 SELECT g.venda_id, g.forma
                 FROM venda_pagamentos g JOIN vendas v ON v.id = g.venda_id
-                WHERE v.caixa_id = $caixa ORDER BY g.id",
+                WHERE {filtro} ORDER BY g.id",
                 r => (Venda: r.GetInt64(0), Forma: DeTexto(r.GetString(1))),
-                ("$caixa", caixaId)).ToLookup(f => f.Venda);
+                parametros).ToLookup(f => f.Venda);
 
             foreach (var v in vendas)
             {

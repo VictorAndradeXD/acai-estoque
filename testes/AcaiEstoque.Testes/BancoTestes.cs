@@ -11,7 +11,7 @@ namespace AcaiEstoque.Testes
         public void Aplica_todas_as_migracoes()
         {
             using var c = Banco.AbrirEmMemoria();
-            Assert.Equal(2, Banco.Migracoes.Length);
+            Assert.Equal(3, Banco.Migracoes.Length);
             Assert.Equal(Banco.Migracoes.Length, Banco.VersaoSchema(c));
         }
 
