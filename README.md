@@ -3,6 +3,26 @@
 Aplicativo desktop para controle de estoque e vendas de uma loja de açaí.
 Roda em um único computador com Windows 11, sem servidor e sem internet obrigatória.
 
+![Tela do caixa com uma venda em andamento e o troco calculado](docs/prints/caixa.png)
+
+**[Baixar o instalador](https://github.com/VictorAndradeXD/acai-estoque/releases/latest)** (Windows 10/11 de 64 bits, ~3 MB, não pede senha de administrador)
+
+## Telas
+
+Os dados dos prints são fictícios.
+
+| Relatórios: vendas por dia | Relatórios: mais vendidos |
+| --- | --- |
+| ![Totais do mês, formas de pagamento e vendas por dia](docs/prints/relatorios-dia.png) | ![Produtos do mês, do maior valor vendido para o menor](docs/prints/relatorios-vendidos.png) |
+
+| Produtos, com aviso de estoque baixo | Estoque, com o histórico de movimentações |
+| --- | --- |
+| ![Lista de produtos por peso e por unidade](docs/prints/produtos.png) | ![Lançamento de entrada, perda ou contagem e o histórico](docs/prints/estoque.png) |
+
+| Backup local e na nuvem | Fechamento do caixa |
+| --- | --- |
+| ![Situação do envio para o Cloudflare R2 e cópias locais](docs/prints/backup.png) | <img src="docs/prints/fechamento.png" alt="Conferência do dinheiro da gaveta no fechamento" width="300"> |
+
 ## Stack
 
 | Camada | Escolha | Por quê |
