@@ -1,6 +1,6 @@
 ﻿# Gera o instalador do Windows: roda os testes, compila em Release e monta o .exe com o Inno Setup.
 # Uso (PowerShell, na pasta do projeto):  .\scripts\gerar-instalador.ps1
-# Sem CI: se algum teste falhar, nada é gerado.
+# Se algum teste falhar, nada é gerado.
 #
 # Instalador de uma loja, já com o backup na nuvem configurado:
 #   .\scripts\gerar-instalador.ps1 -Credenciais C:\caminho\loja.json
