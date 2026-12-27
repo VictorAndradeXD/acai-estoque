@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!-- Única fonte da versão: o instalador lê daqui. -->
-    <Version>0.5.1</Version>
+    <Version>0.5.2</Version>
 
     <OutputType>WinExe</OutputType>
     <!-- .NET Framework 4.8 já vem em todo Windows 11 (e Windows 10 1903+): nada para instalar. -->

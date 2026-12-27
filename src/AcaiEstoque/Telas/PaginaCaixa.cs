@@ -102,9 +102,9 @@ namespace AcaiEstoque.Telas
             // ---- Caixa aberto: venda (esquerda) e pagamento + vendas do caixa (direita) ----
             var entrada = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Dock = DockStyle.Fill, AutoSize = true, Margin = Ui.Pad(0) };
             entrada.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            entrada.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Ui.Px(150)));
+            entrada.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Ui.Px(130)));
             entrada.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            entrada.Controls.Add(Ui.ComRotulo("Produto (nome ou código de barras) — F2", produto), 0, 0);
+            entrada.Controls.Add(Ui.ComRotulo("Produto ou código (F2)", produto), 0, 0);
             entrada.Controls.Add(Ui.ComRotulo("Peso (kg)", quantidade, out rotuloQuantidade), 1, 0);
             adicionar.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             adicionar.Margin = Ui.Pad(0, 0, 0, 12);
@@ -133,8 +133,12 @@ namespace AcaiEstoque.Telas
             var rodapeVenda = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Fill, AutoSize = true, Margin = Ui.Pad(0) };
             rodapeVenda.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             rodapeVenda.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            // Um embaixo do outro: lado a lado, não cabem junto dos totais em janelas estreitas.
             var botoesItens = Ui.Linha(remover, limpar);
-            remover.Margin = Ui.Pad(0, 0, 6, 0);
+            botoesItens.FlowDirection = FlowDirection.TopDown;
+            remover.Margin = Ui.Pad(0, 0, 0, 6);
+            limpar.Margin = Ui.Pad(0);
+            remover.Anchor = limpar.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             rodapeVenda.Controls.Add(botoesItens, 0, 0);
             rodapeVenda.Controls.Add(totais, 1, 0);
 
