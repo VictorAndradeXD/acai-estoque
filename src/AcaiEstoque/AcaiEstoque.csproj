@@ -45,6 +45,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="AcaiEstoque.Testes" />
+    <InternalsVisibleTo Include="AcaiEstoque.Demonstracao" />
   </ItemGroup>
 
 </Project>

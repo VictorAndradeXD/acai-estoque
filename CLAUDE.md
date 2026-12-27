@@ -33,6 +33,7 @@ Regras que valem em toda tarefa neste projeto. Aqui só entra regra curta. Arqui
 ## Telas
 
 - Tudo precisa caber na janela mínima (`FormPrincipal.MinimumSize`). `TelasTestes` confere; tela ou estado novo entra lá.
+- Botão novo ou alterado tem teste em `UsoDasTelasTestes`, que clica e confere o banco. Se mudar o caminho principal, atualize também a demonstração (`ferramentas/`).
 - Tamanhos passam por `Ui.Px` ou `Ui.Pad`, por causa da escala do Windows (125%, 150%).
 - Evite `FlowLayoutPanel` com quebra automática para botões: ao redimensionar, ele guarda a altura antiga e corta ou estica.
 - Quem usa é a pessoa do balcão da loja: texto simples, em português, sem termo técnico.
@@ -77,6 +78,9 @@ dotnet build src\AcaiEstoque -c Release
 
 # todos os testes, inclusive os de tela
 dotnet test testes\AcaiEstoque.Testes -c Release
+
+# testes + demonstração na tela, com dados fictícios (também pela skill /demonstracao)
+.\scripts\demonstracao.ps1
 
 # testes + build + instalador
 .\scripts\gerar-instalador.ps1

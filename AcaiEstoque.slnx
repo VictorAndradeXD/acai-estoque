@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="src/AcaiEstoque/AcaiEstoque.csproj" />
+  <Project Path="ferramentas/AcaiEstoque.Demonstracao/AcaiEstoque.Demonstracao.csproj" />
   <Project Path="testes/AcaiEstoque.Testes/AcaiEstoque.Testes.csproj" />
 </Solution>

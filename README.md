@@ -30,7 +30,7 @@ Os dados dos prints são fictícios.
 - Venda, pagamento e baixa de estoque gravados na mesma transação
 - Backup verificado e enviado ao Cloudflare R2, com nova tentativa em caso de falha
 - Credenciais cifradas com DPAPI e assinatura AWS SigV4 própria
-- 57 testes em xUnit (75 casos) cobrindo regras, banco, nuvem e telas
+- 66 testes em xUnit (84 casos) cobrindo regras, banco, nuvem e o uso das telas
 
 ## Stack
 
@@ -49,6 +49,8 @@ src/AcaiEstoque/
 testes/AcaiEstoque.Testes/   testes (xUnit) das regras, do banco, da nuvem e das telas
 instalador/AcaiEstoque.iss   script do Inno Setup
 scripts/gerar-instalador.ps1 testes + build + instalador
+scripts/demonstracao.ps1     testes + app com uma loja fictícia, que se usa sozinho
+ferramentas/                 programa da demonstração (não vai no instalador)
 ```
 
 ## Convenções do banco
@@ -81,6 +83,7 @@ Dia a dia:
 $env:ACAI_PASTA_DADOS = "$env:TEMP\acai-dev"     # não mexe nos dados reais (ver abaixo)
 dotnet run --project src\AcaiEstoque             # abre o app
 dotnet test testes\AcaiEstoque.Testes            # testes
+.\scripts\demonstracao.ps1                       # testes + demonstração na tela (dados fictícios)
 ```
 
 Ou abra `AcaiEstoque.slnx` no Visual Studio 2022 / VS Code (C# Dev Kit).

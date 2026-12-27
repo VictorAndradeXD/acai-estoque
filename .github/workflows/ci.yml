@@ -18,3 +18,5 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test testes/AcaiEstoque.Testes -c Release
+      # A demonstração usa as telas do app: aqui só se garante que ela ainda compila.
+      - run: dotnet build ferramentas/AcaiEstoque.Demonstracao -c Release
